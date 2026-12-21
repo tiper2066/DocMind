@@ -38,7 +38,7 @@
 |---|---|
 | **활성 Phase** | (없음) — 해커톤 종료 후 **정적 UI 데모로 전환 완료**. Phase 9 잔여 라이브 검증은 종료(해당 없음) |
 | **완료 Phase** | Phase 0 ~ Phase 8 (Phase 9 는 개발 산출물 완료 후 종료) |
-| **다음 액션** | 필요 시 데모 콘텐츠(시드 문서·KB·인터뷰 문구) 다듬기. 배포는 사용자가 직접(Vercel env 는 전부 삭제해도 됨) |
+| **다음 액션** | 필요 시 데모 콘텐츠(시드 문서·KB·인터뷰 문구) 다듬기. 배포는 `main` 병합 시 Vercel 자동 배포 — https://penta-mind5.vercel.app/ (2026-12-21 새 Vercel 프로젝트로 재생성, env 없음) |
 | **마지막 갱신** | 2026-12-21 (**정적 UI 데모 전환** — Supabase DB 삭제·외부 서비스 해제로 앱이 뜨지 않던 상태를, 서버·DB·인증 없이 브라우저 데모 저장소([src/demo/](src/demo/), sessionStorage)로 동작하도록 리팩토링. 인터뷰·문서 생성·버전 비교·.pptx 다운로드(브라우저 생성)·KB 등록/동향 수집·에이전트 감지→승인→5단계 진행·설정·스케줄 모두 시뮬레이션으로 동작. API 라우트·DB·Inngest·크롤러·Sentry·Auth.js 및 의존성 20종 삭제. 상단 배너 "데모 초기화". lint·tsc·build PASS + 헤드리스 Chrome 전 흐름 순회 콘솔 에러 0. 상세 Plan 16장 2026-12-21. 이전 이력은 Plan 16장·git 히스토리) |
 | **블로커** | (없음) |
 
@@ -57,7 +57,7 @@
 | 동작 | [src/demo/actions.ts](src/demo/actions.ts) 가 API·워커를 흉내(지연·타이머), 순수 변환은 [transforms.ts](src/demo/transforms.ts) |
 | 인증 | 없음. `/login` = "데모 둘러보기" 진입 화면 |
 | PPT | 자체 React 미리보기 + **브라우저 pptxgenjs**(Blob). 덱은 결정적 생성기 [generate.ts](src/lib/ppt/generate.ts) |
-| 배포 | Vercel (환경 변수 불필요) |
+| 배포 | Vercel (환경 변수 불필요) — https://penta-mind5.vercel.app/ |
 
 원본(태그 `v1-full-stack`): Auth.js+Google · Supabase(Postgres+pgvector+Storage) · Drizzle · Anthropic SDK · Voyage · Inngest · SSE · Slack/Resend · Sentry. 결정 이유는 [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) 16장.
 
@@ -141,6 +141,7 @@ pnpm lint                 # ESLint
 - **PPT 푸터(하단바)는 슬라이드 kind별로 배경색이 다르다** → 단일 `bar.fill` 이 아니라 [layouts.ts](src/lib/ppt/layouts.ts) `footerBarFill(kind)`(agenda `#F2F2F2`·section `#D9D9D9`·나머지 `#000000`) 로 결정. **검정 바일 때만**(`footerIsDarkBar`) 보안칩은 `_dark` 변형(`assetPath(key, lv, { dark:true })` → `security_level_N_dark.png`), 로고는 `penta_white_small.png`(토큰 `pentaWhiteSmall`). 밝은 바는 non-dark 보안칩 + `penta_black_small`. 색·에셋 추가 시 [render.tsx](src/lib/ppt/render.tsx) `FooterMaster`·[pptx.ts](src/lib/ppt/pptx.ts) `applyFooter` **둘 다** 갱신(미리보기/다운로드 정합). hex 직접 박지 말고 tokens `footerMaster.body.barFill` 에 추가.
 - **section 슬라이드는 풀버전(lengthPages≥16)만 생성** → Plan A 기본 흐름은 section 없음(agenda=토픽 제목). 16장+면 [generate.ts](src/lib/ppt/generate.ts)가 고정 `SECTION_TITLES` 로 토픽을 그룹화해 디바이더 삽입. section 은 quote 처럼 **목차 미포함·흐름 전용**(agenda 정합 불변). 데모 10장은 section 0개.
 - **PPT 미리보기 vs pptx 텍스트 동작 차이 — 클리핑·측정** → ① PowerPoint 텍스트 박스는 내용을 클리핑하지 않으므로 미리보기도 `overflow: visible`(박스) + SlideCanvas 캔버스 div 만 `overflow: hidden`(슬라이드 경계) — 박스에 `hidden` 을 다시 넣으면 미리보기만 잘려 "다운로드는 멀쩡한데 미리보기가 깨지는" 증상 재발. ② pptx 쪽엔 텍스트 측정 API 가 없다 — 줄수/폭 기반 동적 레이아웃은 반드시 [layouts.ts](src/lib/ppt/layouts.ts) 의 `estTextWidth`/`estLines`/`fitTextSize`(전각 1em·반각 0.6em 추정)를 **양 렌더러가 공유**해서 계산할 것. 한쪽만 실측(DOM measure 등)하면 미리보기≠pptx 로 어긋난다.
+- **pnpm 11 은 빌드 스크립트 허용 여부가 미지정인 의존성이 있으면 설치를 실패시킨다** → `ERR_PNPM_IGNORED_BUILDS`(Vercel `pnpm install exited with 1`). 로컬은 `node_modules` 가 이미 있어 안 드러난다. [pnpm-workspace.yaml](pnpm-workspace.yaml) `allowBuilds` 에 모든 대상을 true/false 로 명시(`msw: false` 는 shadcn 의존성 — 지우지 말 것). 의존성 변경 후엔 빈 폴더에 `package.json`·lockfile·workspace 만 복사해 `CI=1 pnpm install --frozen-lockfile` 로 확인.
 
 원본 풀스택 시절의 함정(Supabase pooler·pgvector·Inngest v4·Auth.js Edge·Voyage 한도·Vercel 서버리스 라이브러리 등)은 태그 `v1-full-stack` 의 CLAUDE.md 참고.
 

@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Trash2 } from "lucide-react";
+
+import { deleteDocument } from "@/demo/actions";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -28,30 +30,16 @@ export function DocActions({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [pending, startTransition] = useTransition();
-
-  const remove = () =>
-    startTransition(async () => {
-      try {
-        const res = await fetch(`/api/documents/${docId}`, {
-          method: "DELETE",
-        });
-        const b = (await res.json().catch(() => ({}))) as { error?: string };
-        if (!res.ok) {
-          throw new Error(
-            b.error === "pending_approval"
-              ? "진행 중인 승인이 있어 삭제할 수 없습니다. 먼저 승인/거부하세요."
-              : (b.error ?? `HTTP ${res.status}`),
-          );
-        }
-        toast.success("문서를 삭제했습니다.");
-        setOpen(false);
-        if (redirectTo) router.push(redirectTo);
-        else router.refresh();
-      } catch (err) {
-        toast.error(`삭제 실패: ${(err as Error).message}`);
-      }
-    });
+  const remove = () => {
+    const res = deleteDocument(docId);
+    if (!res.ok) {
+      toast.error(`삭제 실패: ${res.error}`);
+      return;
+    }
+    toast.success("문서를 삭제했습니다.");
+    setOpen(false);
+    if (redirectTo) router.push(redirectTo);
+  };
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -77,8 +65,8 @@ export function DocActions({
         </DialogHeader>
         <DialogFooter>
           <DialogClose render={<Button variant="outline">취소</Button>} />
-          <Button variant="destructive" onClick={remove} disabled={pending}>
-            {pending ? "삭제 중..." : "삭제"}
+          <Button variant="destructive" onClick={remove}>
+            삭제
           </Button>
         </DialogFooter>
       </DialogContent>

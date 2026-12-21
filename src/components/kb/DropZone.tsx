@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { useDropzone } from "react-dropzone";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { UploadCloud } from "lucide-react";
+
+import { addFileSource } from "@/demo/actions";
 
 const ACCEPT = {
   "application/pdf": [".pdf"],
@@ -21,31 +22,18 @@ const ACCEPT = {
 
 const MAX_BYTES = 25 * 1024 * 1024;
 
+// 데모: 파일은 브라우저 밖으로 전송하지 않고 이름만 소스로 등록한다.
 export function DropZone() {
-  const router = useRouter();
-  const [busy, setBusy] = useState<string[]>([]);
-
-  const onDrop = useCallback(
-    async (files: File[]) => {
-      for (const file of files) {
-        if (file.size > MAX_BYTES) {
-          toast.error(`${file.name}: 25MB 초과`);
-          continue;
-        }
-        setBusy((b) => [...b, file.name]);
-        try {
-          await uploadOne(file);
-          toast.success(`업로드 완료: ${file.name}`);
-        } catch (err) {
-          toast.error(`업로드 실패: ${file.name} — ${(err as Error).message}`);
-        } finally {
-          setBusy((b) => b.filter((n) => n !== file.name));
-        }
+  const onDrop = useCallback((files: File[]) => {
+    for (const file of files) {
+      if (file.size > MAX_BYTES) {
+        toast.error(`${file.name}: 25MB 초과`);
+        continue;
       }
-      router.refresh();
-    },
-    [router],
-  );
+      addFileSource(file.name);
+      toast.success(`업로드 완료: ${file.name}`);
+    }
+  }, []);
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
@@ -70,48 +58,6 @@ export function DropZone() {
           : "PDF · DOCX · XLSX · PPTX 파일을 드롭하거나 클릭해 선택"}
       </p>
       <p className="text-xs text-muted-foreground">최대 25MB</p>
-      {busy.length > 0 && (
-        <ul className="mt-3 w-full max-w-md space-y-1 text-left text-xs text-muted-foreground">
-          {busy.map((n) => (
-            <li key={n}>업로드 중: {n}</li>
-          ))}
-        </ul>
-      )}
     </div>
   );
-}
-
-async function uploadOne(file: File): Promise<void> {
-  const signRes = await fetch("/api/kb/upload/sign", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ filename: file.name }),
-  });
-  if (!signRes.ok) {
-    const body = await signRes.json().catch(() => ({}));
-    throw new Error(body?.error ?? `sign HTTP ${signRes.status}`);
-  }
-  const { key, signedUrl } = (await signRes.json()) as {
-    key: string;
-    signedUrl: string;
-  };
-
-  const putRes = await fetch(signedUrl, {
-    method: "PUT",
-    headers: {
-      "Content-Type": file.type || "application/octet-stream",
-    },
-    body: file,
-  });
-  if (!putRes.ok) throw new Error(`upload HTTP ${putRes.status}`);
-
-  const finRes = await fetch("/api/kb/upload/finalize", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ key, filename: file.name }),
-  });
-  if (!finRes.ok) {
-    const body = await finRes.json().catch(() => ({}));
-    throw new Error(body?.error ?? `finalize HTTP ${finRes.status}`);
-  }
 }

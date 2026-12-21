@@ -8,22 +8,14 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import type { sources } from "@/db/schema";
+import type { DemoSource as Source } from "@/demo/types";
 
-type Source = typeof sources.$inferSelect;
-
-export function SourceSheet({
-  source,
-  chunkCount,
-}: {
-  source: Source;
-  chunkCount: number;
-}) {
+export function SourceSheet({ source }: { source: Source }) {
   const title = source.title ?? "(제목 없음)";
   const subtitle =
     source.kind === "url"
       ? (source.url ?? "")
-      : (source.fileKey?.split("/").pop() ?? "");
+      : (source.fileName ?? "");
 
   return (
     <SheetContent className="w-full overflow-y-auto sm:max-w-md">
@@ -50,7 +42,7 @@ export function SourceSheet({
         )}
         <Row label="상태" value={<StatusValue status={source.status} />} />
         <Row label="종류" value={source.kind === "url" ? "URL" : "파일"} />
-        <Row label="청크 수" value={String(chunkCount)} />
+        <Row label="청크 수" value={String(source.chunkCount)} />
         <Row
           label="마지막 학습"
           value={

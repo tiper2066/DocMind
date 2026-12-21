@@ -1,37 +1,20 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo } from 'react';
 
 import { TabsContent } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { FolderTabs } from '@/components/folders/FolderTabs';
-import { subscribeAgentEvents, type AgentEventMessage } from '@/lib/sse';
 import { useFolders } from '@/lib/folders/store';
-import { useRouter } from 'next/navigation';
-import { toast } from 'sonner';
+import type { AgentEventMessage } from '@/demo/types';
 import { ActivityFeed } from './ActivityFeed';
-import { ApprovalActions, type ApproveResult } from './ApprovalActions';
-
-const MAX_PER_RUN = 120;
-
-// 단계 연출(replay) 중에는 SSE 기반 자동 새로고침을 보류 — 연출이 끝나면
-// PendingCard 가 직접 refresh 한다.
-const replayLock = { count: 0 };
-
-// 이 타입의 이벤트가 도착하면 서버 렌더 영역(카드 목록·우측 통계)도 갱신할 가치가
-// 있다 — 디바운스 후 router.refresh().
-const REFRESH_EVENT_TYPES = new Set([
-    'approval.requested',
-    'source.acted',
-    'source.learned',
-    'approval.decided',
-]);
+import { ApprovalActions } from './ApprovalActions';
 
 export type DocVersion = {
     id: string;
     version: number;
     status: string;
-    pending: { approvalId: string; runId: string } | null;
+    pending: { approvalId: string; runId: string; processing: boolean } | null;
     runId: string | null;
     dateLabel: string;
 };
@@ -44,52 +27,14 @@ export type DocGroup = {
 
 export function AgentDocs({
     documents,
-    initialEventsByRun,
+    eventsByRun,
     highlightApprovalId,
-    actionsAllowed = true,
 }: {
     documents: DocGroup[];
-    initialEventsByRun: Record<string, AgentEventMessage[]>;
+    eventsByRun: Record<string, AgentEventMessage[]>;
     highlightApprovalId?: string | null;
-    actionsAllowed?: boolean;
 }) {
     const { folders, folderOfDoc } = useFolders();
-    const router = useRouter();
-    const [eventsByRun, setEventsByRun] =
-        useState<Record<string, AgentEventMessage[]>>(initialEventsByRun);
-    const seen = useRef<Set<string>>(
-        new Set(
-            Object.values(initialEventsByRun)
-                .flat()
-                .map((e) => e.id),
-        ),
-    );
-    const refreshTimer = useRef<number | null>(null);
-
-    // SSE 단일 구독. 들어오는 이벤트를 runId 슬라이스에 누적(데모 B 라이브 유지).
-    // 진행 상태가 바뀌는 이벤트면 서버 렌더 영역도 자동 갱신(디바운스 1.5s).
-    useEffect(() => {
-        const unsub = subscribeAgentEvents((m) => {
-            if (seen.current.has(m.id)) return;
-            seen.current.add(m.id);
-            setEventsByRun((prev) => {
-                const arr = prev[m.runId] ?? [];
-                return { ...prev, [m.runId]: [...arr, m].slice(-MAX_PER_RUN) };
-            });
-            if (REFRESH_EVENT_TYPES.has(m.type)) {
-                if (refreshTimer.current)
-                    window.clearTimeout(refreshTimer.current);
-                refreshTimer.current = window.setTimeout(() => {
-                    if (replayLock.count === 0) router.refresh();
-                }, 1500);
-            }
-        });
-        return () => {
-            unsub();
-            if (refreshTimer.current)
-                window.clearTimeout(refreshTimer.current);
-        };
-    }, [router]);
 
     // 문서함(폴더) → 소속 문서 그룹. 매핑 없는 실문서는 시드 문서함으로 귀속.
     const docsByFolder = useMemo(() => {
@@ -154,6 +99,7 @@ export function AgentDocs({
                                             title={doc.title}
                                             version={v.version}
                                             approvalId={v.pending.approvalId}
+                                            processing={v.pending.processing}
                                             events={
                                                 eventsByRun[v.pending.runId]
                                             }
@@ -161,7 +107,6 @@ export function AgentDocs({
                                                 v.pending.approvalId ===
                                                 highlightApprovalId
                                             }
-                                            canAct={actionsAllowed}
                                         />
                                     ) : (
                                         <HistoryCard
@@ -187,93 +132,24 @@ export function AgentDocs({
     );
 }
 
-// 발행 대기 카드의 단계 연출: 대기 중에는 "감지" 이벤트만 보여주고, 발행 승인 시
-// 나머지 단계(인식→판단→행동→학습)를 시간차로 차례 공개해 진행 피드백을 준다.
-// 해당 단계의 실제 이벤트가 없으면(감지만 기록된 시드 run) 대표 라인을 합성한다.
-const REPLAY_PHASES = ['perceive', 'reason', 'act', 'learn'] as const;
-const REPLAY_TYPES: Record<string, string> = {
-    perceive: 'source.perceived',
-    reason: 'source.impact-ready',
-    act: 'source.acted',
-    learn: 'source.learned',
-};
-const REPLAY_STEP_MS = 1400;
-
+// 발행 대기 카드: 대기 중에는 "감지" 이벤트만 있고, 발행 승인 시 나머지 단계
+// (인식→판단→행동→학습) 이벤트가 데모 저장소에 차례로 추가되며 피드에 나타난다.
 function PendingCard({
     title,
     version,
     approvalId,
+    processing,
     events,
     highlighted,
-    canAct = true,
 }: {
     title: string;
     version: number;
     approvalId: string;
+    processing: boolean;
     events: AgentEventMessage[] | undefined;
     highlighted: boolean;
-    canAct?: boolean;
 }) {
-    const router = useRouter();
-    const [revealCount, setRevealCount] = useState(0);
-    const [replaying, setReplaying] = useState(false);
-    const timer = useRef<number | null>(null);
-
-    useEffect(() => {
-        return () => {
-            if (timer.current) window.clearInterval(timer.current);
-        };
-    }, []);
-
-    const startReplay = (body: ApproveResult) => {
-        setReplaying(true);
-        replayLock.count += 1;
-        let i = 0;
-        timer.current = window.setInterval(() => {
-            i += 1;
-            setRevealCount(i);
-            if (i >= REPLAY_PHASES.length) {
-                if (timer.current) window.clearInterval(timer.current);
-                window.setTimeout(() => {
-                    const slack = body?.notify?.slack;
-                    if (slack === 'sent') {
-                        toast.success('발행 완료 · Slack 알림 발송 완료');
-                    } else if (slack === 'failed') {
-                        toast.warning('발행 완료 — Slack 발송 실패, 수동 공유 필요');
-                    } else {
-                        toast.success('발행 완료');
-                    }
-                    replayLock.count = Math.max(0, replayLock.count - 1);
-                    router.refresh();
-                }, REPLAY_STEP_MS);
-            }
-        }, REPLAY_STEP_MS);
-    };
-
-    const visible = useMemo(() => {
-        const all = events ?? [];
-        const out: AgentEventMessage[] = all.filter(
-            (e) => e.phase === 'detect',
-        );
-        for (const ph of REPLAY_PHASES.slice(0, revealCount)) {
-            const real = all.filter((e) => e.phase === ph);
-            if (real.length > 0) {
-                out.push(...real);
-            } else {
-                out.push({
-                    id: `replay-${approvalId}-${ph}`,
-                    runId: '',
-                    phase: ph,
-                    type: REPLAY_TYPES[ph],
-                    ts: new Date().toISOString(),
-                    payload: null,
-                });
-            }
-        }
-        return out;
-    }, [events, revealCount, approvalId]);
-
-    const feed = useMemo(() => [...visible].reverse(), [visible]);
+    const feed = useMemo(() => [...(events ?? [])].reverse(), [events]);
 
     return (
         <details
@@ -297,16 +173,12 @@ function PendingCard({
                 </div>
 
                 <div className='mt-4 flex items-center justify-end'>
-                    {replaying ? (
+                    {processing ? (
                         <span className='text-xs text-muted-foreground'>
                             인식→판단→행동→학습 진행 중…
                         </span>
                     ) : (
-                        <ApprovalActions
-                            approvalId={approvalId}
-                            onApproved={startReplay}
-                            canAct={canAct}
-                        />
+                        <ApprovalActions approvalId={approvalId} />
                     )}
                 </div>
             </div>

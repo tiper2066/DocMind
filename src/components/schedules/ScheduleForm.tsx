@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,6 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { addSchedule } from "@/demo/actions";
 
 const TYPES: Array<{ value: string; label: string }> = [
   { value: "sales", label: "영업 제안서" },
@@ -27,8 +27,6 @@ const TYPE_ITEMS: Record<string, string> = Object.fromEntries(
 );
 
 export function ScheduleForm() {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
   const [form, setForm] = useState({
     cron: "* * * * *",
     type: "sales",
@@ -45,28 +43,10 @@ export function ScheduleForm() {
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    startTransition(async () => {
-      try {
-        const { cron, type, ...rest } = form;
-        const res = await fetch("/api/schedules", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            cron,
-            template: { type, ...rest, securityLevel: 1 },
-          }),
-        });
-        if (!res.ok) {
-          const body = await res.json().catch(() => ({}));
-          throw new Error(body?.error ?? `HTTP ${res.status}`);
-        }
-        toast.success("스케줄 등록 완료");
-        setForm((f) => ({ ...f, title: "", reader: "", cta: "", objection: "", keyMessage: "" }));
-        router.refresh();
-      } catch (err) {
-        toast.error(`등록 실패: ${(err as Error).message}`);
-      }
-    });
+    const { cron, ...template } = form;
+    addSchedule({ cron: cron.trim(), template });
+    toast.success("스케줄 등록 완료");
+    setForm((f) => ({ ...f, title: "", reader: "", cta: "", objection: "", keyMessage: "" }));
   };
 
   return (
@@ -130,9 +110,7 @@ export function ScheduleForm() {
         />
       </label>
       <div className="flex justify-end">
-        <Button type="submit" disabled={pending}>
-          {pending ? "등록 중..." : "스케줄 등록"}
-        </Button>
+        <Button type="submit">스케줄 등록</Button>
       </div>
     </form>
   );

@@ -1,0 +1,34 @@
+"use client";
+
+import { SettingsForm } from "@/components/settings/SettingsForm";
+import { TemplateCard } from "@/components/settings/TemplateCard";
+import { ModeCard } from "@/components/settings/ModeCard";
+import { TrendFeatureCard } from "@/components/settings/TrendFeatureCard";
+import { useDemoState } from "@/demo/store";
+import { ViewSkeleton } from "./ViewSkeleton";
+
+export function SettingsView() {
+  const state = useDemoState();
+  if (!state) return <ViewSkeleton rows={1} />;
+  const { autoRun, publish, notifyChannel, trendHidden } = state.settings;
+
+  return (
+    <main className="mx-auto max-w-6xl px-6 py-8">
+      <h1 className="font-heading text-heading-3 text-ink">설정</h1>
+      <p className="mt-1 mb-8 text-body-sm text-steel">
+        에이전트 정책, 알림, 문서 템플릿을 관리합니다.
+      </p>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="lg:col-span-2 lg:h-full">
+          <SettingsForm initial={{ autoRun, publish, notifyChannel }} />
+        </div>
+        <div className="space-y-6">
+          <TemplateCard />
+          <ModeCard />
+          <TrendFeatureCard hidden={trendHidden} />
+        </div>
+      </div>
+    </main>
+  );
+}

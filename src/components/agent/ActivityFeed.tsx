@@ -1,4 +1,4 @@
-import type { AgentEventMessage } from '@/lib/sse';
+import type { AgentEventMessage } from '@/demo/types';
 import { phaseLabel, phaseText } from './phases';
 
 function shortType(type: string): string {

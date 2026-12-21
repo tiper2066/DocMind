@@ -943,6 +943,8 @@ SENTRY_DSN=
 > **산출물**: 라이브 데모 2개 시나리오가 무중단으로 완주.
 >
 > **2026-06-11 개발 작업 마무리** — 코드 산출물은 전부 완료·배포됨(`penta-mind5.vercel.app`). 아래 미체크 항목(리허설·녹화·감사 등)은 **배포 사이트에서 직접 기능을 실행하며 진행**하기로 함(데모팀 라이브 검증 단계).
+>
+> **2026-12-21 정적 UI 데모로 전환** — 해커톤 종료 후 DB·외부 서비스가 모두 해제되어, 앱을 서버·DB 없이 브라우저 데모 저장소로 동작하는 UI 데모로 리팩토링(16장 결정 로그). 아래 미체크 라이브 검증 항목은 **종료(해당 없음)**. 체크된 항목이 가리키는 `scripts/`·API 라우트 등은 git 태그 `v1-full-stack` 에만 남아 있다.
 
 **시드 & 스크립트**
 
@@ -983,6 +985,18 @@ SENTRY_DSN=
 ---
 
 ## 16. 결정 로그
+
+- **정적 UI 데모 전환 — 서버·외부 서비스 전면 제거, 브라우저 데모 저장소** (2026-12-21):
+  Supabase DB 가 삭제되고 Inngest·Voyage·Sentry·Anthropic 연동이 모두 끊겨, 2026-06-18 의 `DEMO_UI_ONLY`(DB·로그인은 유지) 방식으로도 첫 화면부터 동작하지 않게 됨. 소스는 보존하되 **UI 와 흐름만 둘러보는 데모**로 리팩토링. 원본 풀스택 구현은 git 태그 **`v1-full-stack`** 에 보존.
+  - **데이터 = 브라우저 탭 단위 데모 저장소**: [src/demo/store.ts](../src/demo/store.ts) — 모듈 싱글톤 + `useSyncExternalStore`, `sessionStorage`(`mind5-demo-state`)에 영속. 탭을 닫거나 배너의 "데모 초기화"로 시드 복귀. 서버 스냅샷은 `null` → 데이터 화면은 하이드레이션 후에만 렌더(시각·저장값 불일치 방지, 서버 렌더는 [ViewSkeleton](../src/components/views/ViewSkeleton.tsx)).
+  - **시드**: [seed.ts](../src/demo/seed.ts)(문서 9건·버전 16개·승인 대기 2건·에이전트 run/이벤트·스케줄, 시각은 로드 시점 기준 상대값 → New/Update 뱃지 유지) + [content.ts](../src/demo/content.ts)(KB 소스 10건·동향 수집 풀·인터뷰 고정 질문/인사이트). 시드 덱은 실제 생성기로 만들어 미리보기·버전 비교·다운로드가 그대로 동작.
+  - **동작 시뮬레이션**: [actions.ts](../src/demo/actions.ts) 가 API 라우트·Inngest 워커 역할 — 인터뷰(지연 후 고정 질문, 되돌아가기 포함), 문서 생성(답변 반영 결정적 덱), 감지→승인 대기→인식·판단·행동·학습(1.4s 간격 이벤트)→발행(+Slack 알림 토스트), 승인 거부, URL/파일 등록(crawling→ready), 동향 수집 스위치, 설정·스케줄·문서 제목/삭제. 순수 상태 변환은 [transforms.ts](../src/demo/transforms.ts)(새로고침으로 끊긴 crawling/processing 은 복원 시 완료 처리).
+  - **덱 생성**: [generate.ts](../src/lib/ppt/generate.ts) 를 동기·결정적 생성기로 재작성(구조 cover→agenda→토픽→quote→cta→backCover, 16장+ section 디바이더 유지, 토픽 9종 템플릿에 답변 삽입) + `reviseDeck`(소스 변경 반영본 — 지표·근거 bullet 갱신, 버전 diff 가시화).
+  - **.pptx = 브라우저 생성**: [pptx.ts](../src/lib/ppt/pptx.ts) `renderPptx` 가 `Blob` 반환(에셋은 `public/` 정적 URL), [download-pptx.ts](../src/lib/download-pptx.ts) 가 동적 import 후 저장. 서버·Storage 캐시 제거(→ `PPT_LAYOUT_REV` 캐시 무효화 함정 소멸).
+  - **페이지 구조**: `app/(app)/**/page.tsx` 는 params/searchParams 만 넘기는 얇은 서버 셸, 실제 화면은 [src/components/views/](../src/components/views/) 클라 뷰(Agent·Docs·DocDetail·Deck·Chat·NewChat·Kb·Settings·Schedules).
+  - **인증 제거**: Auth.js·middleware 삭제. `/login` 은 "데모 둘러보기" 진입 화면, 헤더 이메일은 `guest@mind5.demo`, 로그아웃 → "처음으로"(/login). 발표자 잠금(PresenterLockTooltip·화이트리스트)·관리자 전용 게이트 제거(모두 조작 가능).
+  - **삭제**: `src/app/api/**`, `src/db`, `src/inngest`, `drizzle/`, `scripts/`, Sentry 설정·instrumentation, `lib/{anthropic,embeddings,storage,slack,email,notify,rbac,sse,crawler,prompts,agent,…}`, 미사용 에이전트 컴포넌트. 의존성 20종 제거(drizzle·postgres·next-auth·inngest·@anthropic-ai/sdk·@sentry/nextjs·@supabase/supabase-js·linkedom·unpdf 등). 환경 변수 불필요.
+  - **검증**: lint·`tsc`·`pnpm build` PASS. 헤드리스 Chrome 으로 로그인→홈→문서함→상세(버전 비교)→덱 미리보기→.pptx 다운로드(11장·이미지 포함 확인)→KB URL 등록·동향 수집→에이전트 승인 진행·지금 감지→인터뷰 5문답→문서 생성→새로고침 유지→설정·스케줄→초기화→모바일 레이아웃 순회, 콘솔 에러 0건.
 
 - **UI-only 데모 모드 — 발표·데모 종료 후 비용/만료 서비스 연결 해제** (2026-06-18):
   해커톤 발표·데모가 끝나, 비용(Anthropic·Voyage)·만료(Sentry 14일 트라이얼)·한도(Inngest 무료) 서비스의 연결을 끊되 **기존 데이터로 UI 는 그대로 열람**할 수 있게 한다. Supabase(DB/Storage)·Google 로그인은 무료라 유지(페이지가 기존 문서·KB 를 DB 에서 읽어 렌더). 방식: 단일 플래그 + 코드/SDK 보존(키 다시 넣으면 원복).

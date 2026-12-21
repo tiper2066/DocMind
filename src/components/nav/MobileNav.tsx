@@ -15,7 +15,6 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { signOutAction } from "@/lib/auth-actions";
 import { NAV_ITEMS } from "./items";
 
 export function MobileNav({ email }: { email?: string | null }) {
@@ -87,11 +86,14 @@ export function MobileNav({ email }: { email?: string | null }) {
           <span className="min-w-0 flex-1 truncate text-sm text-steel">
             {email}
           </span>
-          <form action={signOutAction} className="shrink-0">
-            <Button type="submit" variant="outline" size="sm">
-              로그아웃
-            </Button>
-          </form>
+          <Button
+            render={<Link href="/login" onClick={() => setOpen(false)} />}
+            variant="outline"
+            size="sm"
+            className="shrink-0"
+          >
+            처음으로
+          </Button>
         </div>
       </SheetContent>
     </Sheet>

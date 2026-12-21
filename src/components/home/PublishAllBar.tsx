@@ -1,26 +1,16 @@
 "use client";
 
-import { useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useMemo } from "react";
 import Link from "next/link";
-import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { approveAllPending } from "@/lib/approve-client";
-import { PresenterLockTooltip } from "@/components/PresenterLockTooltip";
+import { approveAll } from "@/demo/actions";
+import { pendingItems } from "@/demo/selectors";
+import { useDemoState } from "@/demo/store";
 
-export type PendingItem = { id: string; title: string; version: number | null };
-
-export function PublishAllBar({
-  items,
-  canAct = true,
-}: {
-  items: PendingItem[];
-  // false 면 버튼은 보이되 비활성(발표자 전용) — 서버(API 403)가 실제 방어선.
-  canAct?: boolean;
-}) {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
+export function PublishAllBar() {
+  const state = useDemoState();
+  const items = useMemo(() => (state ? pendingItems(state) : []), [state]);
 
   if (items.length === 0) return null;
 
@@ -29,15 +19,6 @@ export function PublishAllBar({
   const label = `${first.title}${first.version ? ` v${first.version}` : ""} 드래프트${
     rest > 0 ? ` 외 ${rest}건` : ""
   }`;
-
-  const approveAll = () => {
-    startTransition(async () => {
-      const { ok, total } = await approveAllPending(items.map((it) => it.id));
-      if (ok > 0) toast.success(`${ok}건 발행 승인됨`);
-      if (ok < total) toast.error(`${total - ok}건 승인 실패`);
-      router.refresh();
-    });
-  };
 
   return (
     <div className="fixed inset-x-0 bottom-6 z-40 px-6">
@@ -56,16 +37,13 @@ export function PublishAllBar({
           >
             자세히 보기
           </Link>
-          <PresenterLockTooltip locked={!canAct} className="inline-flex">
-            <Button
-              size="sm"
-              onClick={approveAll}
-              disabled={pending || !canAct}
-              className="bg-white text-link-blue hover:bg-white/90 disabled:opacity-70"
-            >
-              {pending ? "승인 중…" : canAct ? "전체 발행 승인" : "발표자 전용"}
-            </Button>
-          </PresenterLockTooltip>
+          <Button
+            size="sm"
+            onClick={() => approveAll(items.map((it) => it.id))}
+            className="bg-white text-link-blue hover:bg-white/90 disabled:opacity-70"
+          >
+            전체 발행 승인
+          </Button>
         </div>
       </div>
     </div>

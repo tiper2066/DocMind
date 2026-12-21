@@ -25,6 +25,11 @@ import { MessageList } from "./MessageList";
 import { QuickReplies } from "./QuickReplies";
 import { ProgressTrack } from "./ProgressTrack";
 import { InsightBox } from "./InsightBox";
+import {
+  answerInterview,
+  finalizeInterview,
+  gotoInterviewStep,
+} from "@/demo/actions";
 
 const LENGTH_OPTIONS = [
   "10 ~ 12장 (표준)",
@@ -71,39 +76,9 @@ export function ChatView({ initial }: { initial: InitialChatState }) {
     useStore.getState().setPending(true);
 
     try {
-      const res = await fetch("/api/interview/answer", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          documentId: state.documentId,
-          step,
-          answer,
-        }),
-      });
-      const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-      if (!res.ok) {
-        throw new Error(
-          typeof body.error === "string" ? body.error : `HTTP ${res.status}`,
-        );
-      }
-      const data = body as {
-        step: string;
-        answers: Record<string, string>;
-        question?: {
-          aiMessage: string;
-          quickReplies: string[];
-          insight?: string;
-          matches: Array<{
-            sourceId: string;
-            title: string | null;
-            text: string;
-            sim: number;
-          }>;
-        };
-        done?: boolean;
-      };
+      const data = await answerInterview(state.documentId, step, answer);
       useStore.getState().applyNext({
-        step: data.step as AnswerableStep,
+        step: data.step,
         answers: data.answers,
         aiMessage: data.question?.aiMessage,
         quickReplies: data.question?.quickReplies,
@@ -123,49 +98,19 @@ export function ChatView({ initial }: { initial: InitialChatState }) {
     if (useStore.getState().pending) return;
     useStore.getState().setPending(true);
     try {
-      const res = await fetch("/api/interview/step", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ documentId: state.documentId, step }),
-      });
-      const body = (await res.json().catch(() => ({}))) as Record<
-        string,
-        unknown
-      >;
-      if (!res.ok) {
-        throw new Error(
-          typeof body.error === "string" ? body.error : `HTTP ${res.status}`,
-        );
-      }
-      const data = body as {
-        step: string;
-        answers: Record<string, string>;
-        question?: {
-          aiMessage: string;
-          quickReplies: string[];
-          insight?: string;
-          matches: Array<{
-            sourceId: string;
-            title: string | null;
-            text: string;
-            sim: number;
-          }>;
-        };
-        previousAnswer?: string;
-      };
-      if (!data.question) throw new Error("질문을 불러오지 못했습니다.");
+      const data = await gotoInterviewStep(state.documentId, step);
       // 되돌아간 단계에서 사용자가 원래 봤던 질문을 그대로 복원(있으면). 서버 재생성본은
       // 이미 답변된 단계를 다음 질문으로 잘못 생성할 수 있어 폴백으로만 쓴다.
       const stored = useStore.getState().questionByStep[step];
       useStore.getState().gotoStep({
-        step: data.step as AnswerableStep,
+        step: data.step,
         answers: data.answers,
         aiMessage: stored?.aiMessage ?? data.question.aiMessage,
         quickReplies: stored?.quickReplies ?? data.question.quickReplies,
         insight: data.question.insight,
         matches: data.question.matches,
       });
-      setInput(data.previousAnswer ?? "");
+      setInput(data.previousAnswer);
     } catch (err) {
       toast.error(`단계 이동 실패: ${(err as Error).message}`);
     } finally {
@@ -176,28 +121,12 @@ export function ChatView({ initial }: { initial: InitialChatState }) {
   const finalize = async () => {
     useStore.getState().setPending(true);
     try {
-      toast.info("PPT 생성 중... 최대 30초 소요");
-      const res = await fetch("/api/interview/finalize", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ documentId: state.documentId, securityLevel }),
-      });
-      const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-      if (!res.ok) {
-        throw new Error(
-          typeof body.error === "string" ? body.error : `HTTP ${res.status}`,
-        );
-      }
-      const versionId = body.versionId as string | undefined;
-      if (versionId) {
-        toast.success("PPT 생성 완료");
-        router.push(`/deck/${versionId}`);
-      } else {
-        toast.success("5문답 완료");
-        router.refresh();
-      }
+      toast.info("PPT 생성 중... (데모: 예시 슬라이드로 구성합니다)");
+      const { versionId } = await finalizeInterview(state.documentId, securityLevel);
+      toast.success("PPT 생성 완료");
+      router.push(`/deck/${versionId}`);
     } catch (err) {
-      toast.error(`finalize 실패: ${(err as Error).message}`);
+      toast.error(`문서 생성 실패: ${(err as Error).message}`);
     } finally {
       useStore.getState().setPending(false);
     }

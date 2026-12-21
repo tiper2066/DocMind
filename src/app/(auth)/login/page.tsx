@@ -1,4 +1,4 @@
-import { signIn } from "@/auth";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 
 export default function LoginPage() {
@@ -10,21 +10,14 @@ export default function LoginPage() {
           <p className="text-body-sm leading-relaxed text-steel">
             안녕하세요. 문서 작성, 이제 Mind5 에 맡겨보세요.
             <br />
-            <span className="text-stone">@pentasecurity.com</span> 계정으로
-            시작합니다.
+            <span className="text-stone">
+              UI 데모 버전 — 로그인 없이 예시 데이터로 둘러볼 수 있습니다.
+            </span>
           </p>
         </div>
-        <form
-          action={async () => {
-            "use server";
-            await signIn("google", { redirectTo: "/" });
-          }}
-          className="w-full"
-        >
-          <Button type="submit" className="h-11 w-full" size="lg">
-            Google 로 로그인
-          </Button>
-        </form>
+        <Button render={<Link href="/" />} className="h-11 w-full" size="lg">
+          데모 둘러보기
+        </Button>
       </div>
     </main>
   );

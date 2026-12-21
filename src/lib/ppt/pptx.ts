@@ -1,4 +1,3 @@
-import path from "node:path";
 import pptxgen from "pptxgenjs";
 
 import tokens from "@/design/tokens.ppt.json";
@@ -44,9 +43,9 @@ function pxToPt(px: number): number {
   return px / 2;
 }
 
-function publicFsPath(webPath: string): string {
-  const stripped = webPath.startsWith("/") ? webPath.slice(1) : webPath;
-  return path.join(process.cwd(), "public", stripped);
+// 브라우저에서 생성 — 에셋은 public/ 정적 경로를 pptxgenjs 가 직접 내려받는다.
+function assetUrl(webPath: string): string {
+  return webPath.startsWith("/") ? webPath : `/${webPath}`;
 }
 
 function fontFace(family: string): string {
@@ -110,7 +109,7 @@ function addImage(
   sizing: "contain" | "cover" = "contain",
 ) {
   slide.addImage({
-    path: publicFsPath(webPath),
+    path: assetUrl(webPath),
     x: pxToInchX(pos.x),
     y: pxToInchY(pos.y),
     w: pxToInchX(pos.w),
@@ -386,7 +385,7 @@ function fillCta(slide: pptxgen.Slide, s: Extract<Slide, { kind: "cta" }>) {
   if (s.contact) slide.addText(s.contact, textOpts(L.text.contact, "center"));
 }
 
-export async function renderPptx(deck: Deck): Promise<Buffer> {
+export async function renderPptx(deck: Deck): Promise<Blob> {
   const pres = new pptxgen();
   pres.layout = "LAYOUT_WIDE";
   pres.title = deck.meta.title;
@@ -439,6 +438,6 @@ export async function renderPptx(deck: Deck): Promise<Buffer> {
     }
   }
 
-  const out = await pres.write({ outputType: "nodebuffer" });
-  return out as Buffer;
+  const out = await pres.write({ outputType: "blob" });
+  return out as Blob;
 }

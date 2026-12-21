@@ -1,16 +1,14 @@
 import { File, Globe } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import type { sources } from "@/db/schema";
-
-type Source = typeof sources.$inferSelect;
+import type { DemoSource as Source } from "@/demo/types";
 
 export function SourceCard({ source }: { source: Source }) {
   const Icon = source.kind === "url" ? Globe : File;
   const subtitle =
     source.kind === "url"
       ? source.url ?? ""
-      : source.fileKey?.split("/").pop() ?? "";
+      : source.fileName ?? "";
   const title = source.title ?? defaultTitle(source);
 
   return (
@@ -73,6 +71,6 @@ function defaultTitle(s: Source): string {
       return s.url;
     }
   }
-  if (s.fileKey) return s.fileKey.split("/").pop() ?? "(파일)";
+  if (s.fileName) return s.fileName;
   return "(제목 없음)";
 }

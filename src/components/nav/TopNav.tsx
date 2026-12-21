@@ -1,6 +1,5 @@
 import Link from "next/link";
 import Image from "next/image";
-import { auth } from "@/auth";
 import { LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -8,13 +7,13 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { signOutAction } from "@/lib/auth-actions";
 import { NavLink } from "./NavLink";
 import { MobileNav } from "./MobileNav";
 import { NAV_ITEMS } from "./items";
 
-export async function TopNav() {
-  const session = await auth();
+export const DEMO_USER_EMAIL = "guest@mind5.demo";
+
+export function TopNav() {
 
   return (
     <header className="border-b border-hairline bg-page">
@@ -50,29 +49,27 @@ export async function TopNav() {
 
         {/* 데스크탑 우측 */}
         <div className="hidden items-center gap-3 md:flex">
-          <span className="text-sm text-steel">{session?.user?.email}</span>
-          <form action={signOutAction}>
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="submit"
-                    variant="ghost"
-                    size="icon"
-                    aria-label="로그아웃"
-                  />
-                }
-              >
-                <LogOut className="size-4" />
-              </TooltipTrigger>
-              <TooltipContent>로그아웃</TooltipContent>
-            </Tooltip>
-          </form>
+          <span className="text-sm text-steel">{DEMO_USER_EMAIL}</span>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  render={<Link href="/login" />}
+                  variant="ghost"
+                  size="icon"
+                  aria-label="처음으로"
+                />
+              }
+            >
+              <LogOut className="size-4" />
+            </TooltipTrigger>
+            <TooltipContent>처음으로</TooltipContent>
+          </Tooltip>
         </div>
 
         {/* 모바일 우측 — 햄버거(→ Sheet 드로어). 테마 전환은 설정 페이지 "모드" 카드로 이동 */}
         <div className="flex items-center gap-1 md:hidden">
-          <MobileNav email={session?.user?.email} />
+          <MobileNav email={DEMO_USER_EMAIL} />
         </div>
       </div>
     </header>
